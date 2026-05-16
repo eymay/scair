@@ -43,7 +43,29 @@ case class AffineBinaryOpExpr(
     val rhs: AffineExpr,
 ) extends AffineExpr:
 
-  override def toString = s"$lhs $op $rhs"
+  /** Operator precedence following MLIR's affine grammar:
+    *   - Add, Minus bind looser
+    *   - Multiply, Mod, FloorDiv, CeilDiv bind tighter
+    *
+    * Wrap a child in parens if its operator binds looser than ours.
+    * Otherwise the printed form reparses with the wrong tree (e.g.
+    * `(d0 + d1) mod 8` rendered as `d0 + d1 mod 8` would mean
+    * `d0 + (d1 mod 8)` on re-parse).
+    */
+  private def precedence(op: AffineBinaryOp): Int = op match
+    case AffineBinaryOp.Add | AffineBinaryOp.Minus       => 1
+    case AffineBinaryOp.Multiply | AffineBinaryOp.Mod |
+         AffineBinaryOp.FloorDiv | AffineBinaryOp.CeilDiv => 2
+
+  private def needsParens(child: AffineExpr): Boolean = child match
+    case AffineBinaryOpExpr(childOp, _, _) =>
+      precedence(childOp) < precedence(op)
+    case _ => false
+
+  private def wrap(child: AffineExpr): String =
+    if needsParens(child) then s"($child)" else child.toString
+
+  override def toString = s"${wrap(lhs)} $op ${wrap(rhs)}"
 
 case class AffineDimExpr(val position: String) extends AffineExpr:
 
