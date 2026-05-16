@@ -147,7 +147,10 @@ inline def float128TypeP[$: P](using Parser): P[Float128Type] =
   "128".map(_ => Float128Type())
 
 def floatTypeP[$: P](using Parser): P[FloatType] = P(
-  "f" ~~/
+  // No cut: we need to roll back the `f` if what follows isn't a known
+  // float-type width, so that `floatTypeP` doesn't shadow keyword-like
+  // attributes that start with `f` (e.g. `false` as an IntegerAttr).
+  "f" ~~
     (float16TypeP | float32TypeP | float64TypeP | float80TypeP | float128TypeP)
 )
 
