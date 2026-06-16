@@ -69,9 +69,19 @@ val equal = AffineConstraintKind.Equal
 // symbol-use-list         ::= `[` ssa-use-list? `]`
 // dim-and-symbol-use-list ::= dim-use-list symbol-use-list?
 
-def dimUseP[$: P]: P[String] = P("d" ~~ decimalLiteralP).!
+// Affine-map dims/syms are written `d0, d1, …` / `s0, s1, …` in standard MLIR,
+// but scair stores dim/sym names as arbitrary strings, and tools (polyfhe's
+// uniform-access pass) emit readable names like `slot`, `t0`, `k`, `w`. Accept
+// any bare identifier as a dim/sym token; expression-position uses are still
+// validated against the declared list (`validateAffineExprP`), so an operator
+// keyword (`mod`/`floordiv`/`ceildiv`) — which is never declared — cannot be
+// mistaken for a dim. The `affine*ExprP` operator alternations match those
+// keywords as literals before falling through to a bare-id dim/sym, so e.g.
+// `slot floordiv 8` parses as (dim `slot`) floordiv (const 8), not dim `slot`
+// followed by a stray id.
+def dimUseP[$: P]: P[String] = bareIdP.!
 
-def symUseP[$: P]: P[String] = P("s" ~~ decimalLiteralP).!
+def symUseP[$: P]: P[String] = bareIdP.!
 
 def dimUseListP[$: P]: P[Seq[String]] =
   P("(" ~ dimUseP.rep(0, sep = ",") ~ ")")
@@ -129,59 +139,40 @@ def affineConstantP[$: P](
 ): P[AffineExpr] =
   P(integerLiteralP).map(AffineConstantExpr(_))
 
+// Affine expressions are parsed with operator PRECEDENCE (MLIR semantics):
+//   sum    ::= product ( ('+' | '-') product )*        -- lowest precedence
+//   product::= single  ( ('*'|'ceildiv'|'floordiv'|'mod') single )*
+//   single ::= '(' sum ')' | '-' single | dim | sym | const
+// The previous flat alternation had no precedence, so `d2 * 2 + d4` parsed
+// `d2 * 2` greedily and left `+ d4` dangling. A left-associative fold over
+// each tier fixes that and matches mlir-opt's `--linalg-generalize-named-ops`
+// output (strided convs / pooling: `d2 * 2 + d4`).
+
 def affineExprP[$: P](dims: Seq[String], symbs: Seq[String]): P[AffineExpr] =
-  P(
-    affineAddExprP(dims, symbs) | affineMinusExprP(dims, symbs) |
-      affineMultiplyExprP(dims, symbs) | affineCeilDivExprP(dims, symbs) |
-      affineFloorDivExprP(dims, symbs) | affineModExprP(dims, symbs) |
-      affineSinglesP(dims, symbs)
-  )
+  affineSumP(dims, symbs)
 
-def affineAddExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(affineSinglesP(dims, symbs) ~ "+" ~ affineExprP(dims, symbs))
-    .map(AffineBinaryOpExpr(add, _, _))
+/** Lowest tier: `+` / `-`, left-associative. */
+def affineSumP[$: P](dims: Seq[String], symbs: Seq[String]): P[AffineExpr] =
+  P(affineProductP(dims, symbs) ~ (("+" | "-").! ~ affineProductP(dims, symbs)).rep)
+    .map { case (first, rest) =>
+      rest.foldLeft(first) { case (lhs, (op, rhs)) =>
+        AffineBinaryOpExpr(if op == "+" then add else minus, lhs, rhs)
+      }
+    }
 
-def affineMinusExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(affineSinglesP(dims, symbs) ~ "-" ~ affineExprP(dims, symbs))
-    .map(AffineBinaryOpExpr(minus, _, _))
-
-def affineMultiplyExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(
-    affineConstantP(dims, symbs) ~ "*" ~ affineSinglesP(
-      dims,
-      symbs,
-    ) | affineSinglesP(dims, symbs) ~ "*" ~ affineConstantP(dims, symbs)
-  ).map(AffineBinaryOpExpr(multiply, _, _))
-
-def affineCeilDivExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(affineSinglesP(dims, symbs) ~ "ceildiv" ~ affineConstantP(dims, symbs))
-    .map(AffineBinaryOpExpr(ceildiv, _, _))
-
-def affineFloorDivExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(affineSinglesP(dims, symbs) ~ "floordiv" ~ affineConstantP(dims, symbs))
-    .map(AffineBinaryOpExpr(floordiv, _, _))
-
-def affineModExprP[$: P](
-    dims: Seq[String],
-    symbs: Seq[String],
-): P[AffineBinaryOpExpr] =
-  P(affineSinglesP(dims, symbs) ~ "mod" ~ affineConstantP(dims, symbs))
-    .map(AffineBinaryOpExpr(mod, _, _))
+/** Higher tier: `*`, `ceildiv`, `floordiv`, `mod`, left-associative. */
+def affineProductP[$: P](dims: Seq[String], symbs: Seq[String]): P[AffineExpr] =
+  P(affineSinglesP(dims, symbs) ~ (("*" | "ceildiv" | "floordiv" | "mod").! ~ affineSinglesP(dims, symbs)).rep)
+    .map { case (first, rest) =>
+      rest.foldLeft(first) { case (lhs, (op, rhs)) =>
+        val kind = op match
+          case "*"        => multiply
+          case "ceildiv"  => ceildiv
+          case "floordiv" => floordiv
+          case _          => mod
+        AffineBinaryOpExpr(kind, lhs, rhs)
+      }
+    }
 
 def multiDimAffineExprP[$: P](
     dims: Seq[String],
