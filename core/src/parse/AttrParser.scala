@@ -383,6 +383,40 @@ def denseIntOrFPElementsAttrP[$: P](using
       (tensorTypeP | memrefTypeP | vectorTypeP)
   ).map((x, y) => DenseIntOrFPElementsAttr(y, x))
 
+/*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
+||   DenseHexElementsAttr       ||
+\*≡==---==≡≡≡≡≡≡≡≡≡≡≡≡≡≡==---==≡*/
+
+// dense-hex-elements ::= `dense` `<` string-literal `>` `:` shaped-type
+//
+// e.g. `dense<"0x0102..."> : tensor<8xf32>`. The hex blob is stored verbatim;
+// polyfhe only cares about the shaped type, not the constant values.
+
+def denseHexElementsAttrP[$: P](using
+    Parser
+): P[DenseHexElementsAttr] =
+  P(
+    "dense" ~ "<" ~ stringLiteralP ~ ">" ~ ":" ~
+      (tensorTypeP | memrefTypeP | vectorTypeP)
+  ).map((hex, typ) => DenseHexElementsAttr(typ, hex))
+
+/*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
+||   DenseResourceElementsAttr  ||
+\*≡==---==≡≡≡≡≡≡≡≡≡≡≡≡≡≡==---==≡*/
+
+// dense-resource-elements ::= `dense_resource` `<` resource-handle `>` `:` shaped-type
+//
+// e.g. `dense_resource<__elided__> : tensor<8x8xf32>`. The data lives
+// out-of-line in the module resource section; we keep only the handle + type.
+
+def denseResourceElementsAttrP[$: P](using
+    Parser
+): P[DenseResourceElementsAttr] =
+  P(
+    "dense_resource" ~ "<" ~ bareIdP ~ ">" ~ ":" ~
+      (tensorTypeP | memrefTypeP | vectorTypeP)
+  ).map((handle, typ) => DenseResourceElementsAttr(typ, handle))
+
 def tensorLiteralP[$: P](using Parser): P[TensorLiteralArray] =
   P(singleTensorLiteralP | emptyTensorLiteralP | multipleTensorLiteralP)
 
@@ -447,5 +481,6 @@ private def builtinTypeP[$: P](using Parser): P[Attribute] =
 
 private def builtinAttrP[$: P](using Parser): P[Attribute] =
   arrayAttributeP | denseArrayAttributeP | symbolRefAttrP | floatAttrP |
-    integerAttrP | denseIntOrFPElementsAttrP | affineMapAttrP | affineSetAttrP |
+    integerAttrP | denseResourceElementsAttrP | denseHexElementsAttrP |
+    denseIntOrFPElementsAttrP | affineMapAttrP | affineSetAttrP |
     stringAttributeP

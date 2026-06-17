@@ -470,6 +470,57 @@ final case class DenseIntOrFPElementsAttr(
     p.print("> : ")
     p.print(typ)
 
+/*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
+|| DenseHexElementsAttr      ||
+\*≡==---==≡≡≡≡≡≡≡≡≡≡≡==---==≡*/
+
+// dense-hex-elements ::= `dense` `<` hex-string-literal `>` `:` shaped-type
+//
+// A dense elements attribute whose values are given as a single hexadecimal
+// blob, e.g. `dense<"0x0102..."> : tensor<8xf32>`. scair does not need to
+// interpret the blob (these are plaintext weights that get folded away), so we
+// keep the raw hex string verbatim alongside the shaped type.
+
+final case class DenseHexElementsAttr(
+    typ: ContainerType,
+    hexString: String,
+) extends ParametrizedAttribute:
+
+  override def name: String = "builtin.dense_hex"
+
+  override def parameters: Seq[Attribute | Seq[Attribute]] =
+    Seq(typ, StringData(hexString))
+
+  override def customPrint(p: Printer) =
+    p.print("dense<\"", hexString, "\"> : ")
+    p.print(typ)
+
+/*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
+|| DenseResourceElementsAttr ||
+\*≡==---==≡≡≡≡≡≡≡≡≡≡≡==---==≡*/
+
+// dense-resource-elements ::= `dense_resource` `<` resource-handle `>` `:` shaped-type
+//
+// References an elements attribute whose data lives out-of-line in the module's
+// resource section (e.g. `dense_resource<__elided__> : tensor<8x8xf32>` or
+// `dense_resource<some_handle> : tensor<...>`). The actual weight values are not
+// present in the textual op, so we only retain the resource handle and the
+// shaped type.
+
+final case class DenseResourceElementsAttr(
+    typ: ContainerType,
+    handle: String,
+) extends ParametrizedAttribute:
+
+  override def name: String = "builtin.dense_resource"
+
+  override def parameters: Seq[Attribute | Seq[Attribute]] =
+    Seq(typ, StringData(handle))
+
+  override def customPrint(p: Printer) =
+    p.print("dense_resource<", handle, "> : ")
+    p.print(typ)
+
 /*≡==--==≡≡≡≡==--=≡≡*\
 ||  AFFINE MAP ATTR ||
 \*≡==---==≡≡==---==≡*/

@@ -126,6 +126,95 @@ class AttrParserTest extends AnyFlatSpec with BeforeAndAfter:
     }
   }
 
+  // ==--- dense_resource<...> elements attribute ---== //
+
+  "denseResourceElided" should "parse dense_resource<__elided__> and keep the tensor type" in {
+    parse(
+      "dense_resource<__elided__> : tensor<8x8xf32>",
+      attributeP(using _, parser),
+    ) should matchPattern {
+      case Parsed.Success(
+            DenseResourceElementsAttr(
+              RankedTensorType(Float32Type(), _, _),
+              "__elided__",
+            ),
+            _,
+          ) =>
+    }
+  }
+
+  "denseResourceHandle" should "parse a named dense_resource handle with dots" in {
+    parse(
+      "dense_resource<torch_tensor_3_torch.float32_1> : tensor<3xf32>",
+      attributeP(using _, parser),
+    ) should matchPattern {
+      case Parsed.Success(
+            DenseResourceElementsAttr(
+              RankedTensorType(Float32Type(), _, _),
+              "torch_tensor_3_torch.float32_1",
+            ),
+            _,
+          ) =>
+    }
+  }
+
+  "denseResourceRoundTrip" should "print back in the dense_resource<...> form" in {
+    val attr =
+      DenseResourceElementsAttr(
+        RankedTensorType(Float32Type(), ArrayAttribute(Seq(IntData(3)))),
+        "__elided__",
+      )
+    printer.print(attr)
+    out.toString() shouldEqual "dense_resource<__elided__> : tensor<3xf32>"
+  }
+
+  // ==--- dense<"0x..."> hex-blob elements attribute ---== //
+
+  "denseHexBlob" should "parse dense<\"0x...\"> and keep the tensor type" in {
+    parse(
+      "dense<\"0x0102030405060708\"> : tensor<8xf32>",
+      attributeP(using _, parser),
+    ) should matchPattern {
+      case Parsed.Success(
+            DenseHexElementsAttr(
+              RankedTensorType(Float32Type(), _, _),
+              "0x0102030405060708",
+            ),
+            _,
+          ) =>
+    }
+  }
+
+  "denseHexRoundTrip" should "print back in the dense<\"0x...\"> form" in {
+    val attr =
+      DenseHexElementsAttr(
+        RankedTensorType(Float32Type(), ArrayAttribute(Seq(IntData(8)))),
+        "0x0102030405060708",
+      )
+    printer.print(attr)
+    out.toString() shouldEqual "dense<\"0x0102030405060708\"> : tensor<8xf32>"
+  }
+
+  // ==--- regular dense<...> forms still parse ---== //
+
+  "denseSplatFloat" should "still parse a splat dense float literal" in {
+    parse(
+      "dense<0.000000e+00> : tensor<16xf32>",
+      attributeP(using _, parser),
+    ) should matchPattern {
+      case Parsed.Success(DenseIntOrFPElementsAttr(_, _), _) =>
+    }
+  }
+
+  "denseFloatArray" should "still parse a multi-element dense float literal" in {
+    parse(
+      "dense<[-0.45141533, 0.000000e+00, 6.472870e-01]> : tensor<3xf32>",
+      attributeP(using _, parser),
+    ) should matchPattern {
+      case Parsed.Success(DenseIntOrFPElementsAttr(_, _), _) =>
+    }
+  }
+
   val valF32 = Value[Attribute](F32)
   val valF64 = Value[Attribute](F64)
   val valI1 = Value[Attribute](I1)
