@@ -51,21 +51,28 @@ case class AffineBinaryOpExpr(
     * Otherwise the printed form reparses with the wrong tree (e.g.
     * `(d0 + d1) mod 8` rendered as `d0 + d1 mod 8` would mean
     * `d0 + (d1 mod 8)` on re-parse).
+    *
+    * All operators here are LEFT-associative, so a RIGHT child at EQUAL
+    * precedence also needs parens: `5 * (15*c mod 4)` must print the parens,
+    * else `5 * 15 * c mod 4` reparses as `(5*15*c) mod 4`. The left child only
+    * needs parens when strictly looser (left-assoc absorbs equal precedence).
     */
   private def precedence(op: AffineBinaryOp): Int = op match
     case AffineBinaryOp.Add | AffineBinaryOp.Minus       => 1
     case AffineBinaryOp.Multiply | AffineBinaryOp.Mod |
          AffineBinaryOp.FloorDiv | AffineBinaryOp.CeilDiv => 2
 
-  private def needsParens(child: AffineExpr): Boolean = child match
+  private def needsParens(child: AffineExpr, isRight: Boolean): Boolean = child match
     case AffineBinaryOpExpr(childOp, _, _) =>
-      precedence(childOp) < precedence(op)
+      if isRight then precedence(childOp) <= precedence(op)
+      else precedence(childOp) < precedence(op)
     case _ => false
 
-  private def wrap(child: AffineExpr): String =
-    if needsParens(child) then s"($child)" else child.toString
+  private def wrap(child: AffineExpr, isRight: Boolean): String =
+    if needsParens(child, isRight) then s"($child)" else child.toString
 
-  override def toString = s"${wrap(lhs)} $op ${wrap(rhs)}"
+  override def toString =
+    s"${wrap(lhs, isRight = false)} $op ${wrap(rhs, isRight = true)}"
 
 case class AffineDimExpr(val position: String) extends AffineExpr:
 
