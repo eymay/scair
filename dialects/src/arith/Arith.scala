@@ -330,12 +330,11 @@ trait BooleanConditionOrMatchingShape(condition: Attribute, result: Attribute)
 \*≡==---==≡≡≡≡≡≡≡==---==≡*/
 
 case class AddF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatType | VectorType],
+    val rhs: Operand[FloatType | VectorType],
+    val result: Result[FloatType | VectorType],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.addf"]
-    with SameOperandsAndResultTypes
     with NoMemoryEffect
     with Commutative derives OpDefs
 
@@ -582,9 +581,9 @@ case class MinUI(
     with Commutative derives OpDefs
 
 case class MulF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatType | VectorType],
+    val rhs: Operand[FloatType | VectorType],
+    val result: Result[FloatType | VectorType],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.mulf"]
     with NoMemoryEffect
@@ -620,8 +619,8 @@ case class MulUIExtended(
     with Commutative derives OpDefs
 
 case class NegF(
-    val operand: Operand[FloatType],
-    val result: Result[FloatType],
+    val operand: Operand[FloatType | VectorType],
+    val result: Result[FloatType | VectorType],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.negf"]
     with NoMemoryEffect
@@ -722,9 +721,9 @@ case class SIToFP(
     with SameInputOutputTensorDims derives OpDefs
 
 case class SubF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatType | VectorType],
+    val rhs: Operand[FloatType | VectorType],
+    val result: Result[FloatType | VectorType],
     val fastmath: Option[FastMathFlagsAttr] = None,
 ) extends DerivedOperation["arith.subf"]
     with NoMemoryEffect
