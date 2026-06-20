@@ -126,5 +126,38 @@ case class ExtractSlice(
     with NoMemoryEffect
     derives OpDefs
 
+/*≡==---==≡≡≡≡≡==---=≡≡*\
+||   INSERT_SLICE OP    ||
+\*≡==----==≡≡≡==----==≡*/
+
+/** `tensor.insert_slice %src into %dest[offsets][sizes][strides]` — the dual of
+  * [[ExtractSlice]]: produce a new tensor equal to `dest` with the (possibly
+  * rank-expanded) sub-tensor `src` written at the given offsets/sizes/strides.
+  * Value semantics, so it returns the updated `dest`. Mixed static/dynamic
+  * offsets/sizes/strides exactly as in `extract_slice` (a `kDynamic` sentinel in
+  * the static array marks a position supplied by the corresponding dynamic
+  * operand). `operandSegmentSizes` groups operands as
+  * `(source, dest, offsets, sizes, strides)`.
+  *
+  * Used when assembling a BANDED FHE result: the j-th band (e.g. a matmul/conv
+  * output column, a `tensor<N>` whole ciphertext) is written back into the
+  * `tensor<…×N>` result with `insert_slice %band into %C[…, %j] […][…]`, with `%j`
+  * the band (parallel peel) loop induction variable. Mirrors upstream MLIR
+  * `tensor.insert_slice`.
+  */
+case class InsertSlice(
+    source: Operand[RankedTensorType],
+    dest: Operand[RankedTensorType],
+    offsets: Seq[Operand[IndexType]] = Seq.empty,
+    sizes: Seq[Operand[IndexType]] = Seq.empty,
+    strides: Seq[Operand[IndexType]] = Seq.empty,
+    static_offsets: DenseArrayAttr,
+    static_sizes: DenseArrayAttr,
+    static_strides: DenseArrayAttr,
+    result: Result[RankedTensorType],
+) extends DerivedOperation["tensor.insert_slice"]
+    with NoMemoryEffect
+    derives OpDefs
+
 val TensorDialect =
-  summonDialect[EmptyTuple, (Empty, CollapseShape, ExpandShape, Extract, Insert, ExtractSlice)]
+  summonDialect[EmptyTuple, (Empty, CollapseShape, ExpandShape, Extract, Insert, ExtractSlice, InsertSlice)]
