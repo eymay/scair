@@ -98,5 +98,33 @@ case class Insert(
     with NoMemoryEffect
     derives OpDefs
 
+/*≡==---==≡≡≡≡≡==---=≡≡*\
+||   EXTRACT_SLICE OP   ||
+\*≡==----==≡≡≡==----==≡*/
+
+/** `tensor.extract_slice %src[offsets][sizes][strides]` — extract a (possibly
+  * rank-reduced) contiguous sub-tensor. Mixed static/dynamic: a `-1`-style
+  * sentinel (`ShapedType::kDynamic`) in the static array marks a position
+  * supplied by the corresponding dynamic operand, in order. `operandSegmentSizes`
+  * groups the operands as `(source, offsets, sizes, strides)`.
+  *
+  * Used when materializing a diagonal/rolled FHE kernel: the k-th diagonal of a
+  * plaintext matrix is `extract_slice %diags[%k, 0] [1, N] [1, 1]` (rank-reducing
+  * to `tensor<N>`), with `%k` the contraction loop induction variable. Mirrors
+  * upstream MLIR `tensor.extract_slice`.
+  */
+case class ExtractSlice(
+    source: Operand[RankedTensorType],
+    offsets: Seq[Operand[IndexType]] = Seq.empty,
+    sizes: Seq[Operand[IndexType]] = Seq.empty,
+    strides: Seq[Operand[IndexType]] = Seq.empty,
+    static_offsets: DenseArrayAttr,
+    static_sizes: DenseArrayAttr,
+    static_strides: DenseArrayAttr,
+    result: Result[RankedTensorType],
+) extends DerivedOperation["tensor.extract_slice"]
+    with NoMemoryEffect
+    derives OpDefs
+
 val TensorDialect =
-  summonDialect[EmptyTuple, (Empty, CollapseShape, ExpandShape, Extract, Insert)]
+  summonDialect[EmptyTuple, (Empty, CollapseShape, ExpandShape, Extract, Insert, ExtractSlice)]
